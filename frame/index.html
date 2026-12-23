@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="사진액자">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="build" content="20261223-2">
+<title>우리 아이 사진 액자</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000; color: #fff;
+    font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  button { font-family: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+  #stage, .layer, .cell, .bg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+  #stage { position: fixed; overflow: hidden; }
+  .layer { opacity: 0; pointer-events: none; transition: opacity 1.6s ease-in-out; }
+  .layer.on { opacity: 1; pointer-events: auto; }
+  #stage.quick .layer { transition-duration: .35s; }
+  .cell { overflow: hidden; }
+  .bg { left: -8%; top: -8%; right: -8%; bottom: -8%; background-size: cover; background-position: center;
+    -webkit-filter: blur(28px) brightness(.55); filter: blur(28px) brightness(.55); }
+  .cell img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; -o-object-fit: contain; object-fit: contain; }
+  .cell img.cover { -o-object-fit: cover; object-fit: cover; }
+  .cap { position: absolute; left: 28px; bottom: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); padding: 10px 18px; border-radius: 30px; white-space: nowrap;
+    background: rgba(0,0,0,.42); font-size: 26px; font-weight: 600; line-height: 1.2; text-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .cap i { display: inline-block; font-style: normal; font-size: 18px; font-weight: 700; margin-left: 10px; padding: 3px 11px;
+    border-radius: 20px; background: #ff9500; color: #1d1d1f; text-shadow: none; vertical-align: 2px; }
+  body.nodate .cap { display: none; }
+  .sv { position: absolute; right: 28px; bottom: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); height: 52px; padding: 0 22px;
+    border-radius: 30px; background: rgba(0,0,0,.42); font-size: 22px; font-weight: 700; }
+  .sv:active { background: #007aff; }
+  #toast { position: fixed; left: 0; right: 0; top: 14%; text-align: center; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 7; }
+  #toast.on { opacity: 1; }
+  #toast span { display: inline-block; max-width: 90%; padding: 14px 24px; border-radius: 20px; background: rgba(20,20,22,.88); font-size: 20px; font-weight: 600; line-height: 1.45; }
+
+  #msg { position: fixed; left: 0; right: 0; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%);
+    text-align: center; font-size: 28px; font-weight: 600; line-height: 1.5; padding: 0 30px; }
+  #msg small { display: block; font-size: 19px; font-weight: 400; color: rgba(255,255,255,.72); margin-top: 10px; }
+
+  /* 화면을 누르면 나오는 버튼 */
+  #bar { position: fixed; left: 0; right: 0; bottom: 34px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); text-align: center; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 5; }
+  #bar.on { opacity: 1; pointer-events: auto; }
+  #bar div { display: inline-block; padding: 8px; border-radius: 44px; background: rgba(20,20,22,.82); }
+  #bar button { min-width: 92px; height: 66px; padding: 0 20px; border-radius: 36px; font-size: 21px; font-weight: 600; }
+  #bar button:active, #bar button:focus { background: rgba(255,255,255,.18); outline: none; }
+
+  /* 밤에는 까맣게 */
+  #night { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 3s; z-index: 4; }
+  body.night #night { opacity: 1; }
+
+  /* 홈 화면에 추가 안내 */
+  #add { position: fixed; left: 12px; right: 12px; top: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 6; display: none;
+    max-width: 520px; margin: 0 auto; padding: 18px 20px; border-radius: 22px; background: rgba(245,245,247,.96); color: #1d1d1f; font-size: 18px; line-height: 1.5; }
+  #add.on { display: block; }
+  #add b { display: block; font-size: 20px; margin-bottom: 4px; }
+  #add button { min-height: 50px; padding: 0 20px; margin: 12px 8px 0 0; border-radius: 14px; font-size: 18px; font-weight: 700; background: #e3e3e8; }
+  #add #a-go { background: #007aff; color: #fff; display: none; }
+
+  /* 설정 */
+  #set { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9; background: rgba(0,0,0,.6); display: none; overflow: auto; }
+  #set.on { display: block; }
+  .sheet { width: 92%; max-width: 560px; margin: 5vh auto; padding: 28px; border-radius: 26px; background: #f5f5f7; color: #1d1d1f; }
+  .sheet h2 { font-size: 26px; margin-bottom: 6px; }
+  .sheet h3 { font-size: 17px; font-weight: 600; margin: 20px 0 8px; color: #55555a; }
+  .opt { display: -webkit-flex; display: flex; }
+  .opt button { -webkit-flex: 1; flex: 1; min-height: 52px; margin-right: 8px; border-radius: 14px; background: #fff; font-size: 17px; font-weight: 600; padding: 6px 4px; }
+  .opt button:last-child { margin-right: 0; }
+  .opt button.on { background: #007aff; color: #fff; }
+  #qr { display: none; text-align: center; margin-top: 12px; }
+  #qr.on { display: block; }
+  #qr svg { width: 260px; height: 260px; background: #fff; border-radius: 14px; }
+  #qr p, #info { font-size: 15px; line-height: 1.5; color: #6e6e73; margin-top: 10px; }
+  #s-close { display: block; width: 100%; height: 58px; margin-top: 20px; border-radius: 16px; background: #1d1d1f; color: #fff; font-size: 19px; font-weight: 700; }
+
+  @media (max-width: 700px) {
+    .cap { left: 16px; bottom: 18px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); font-size: 20px; padding: 8px 14px; }
+    .cap i { font-size: 14px; }
+    .sv { right: 16px; bottom: 14px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); height: 48px; padding: 0 20px; font-size: 19px; }
+    #bar button { min-width: 66px; height: 58px; padding: 0 12px; font-size: 17px; }
+    #b-full { display: none; }
+    #msg { font-size: 23px; } #msg small { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="la"></div>
+  <div class="layer" id="lb"></div>
+</div>
+<div id="msg">사진을 불러오고 있어요</div>
+<div id="toast"><span></span></div>
+<div id="night"></div>
+<div id="bar"><div>
+  <button id="b-prev">이전</button><button id="b-pause">멈춤</button><button id="b-next">다음</button><button id="b-full">전체 화면</button><button id="b-set">설정</button>
+</div></div>
+
+<div id="add"><b>홈 화면에 넣어 두세요</b><span id="a-how"></span><br><button id="a-go">홈 화면에 넣기</button><button id="a-no">닫기</button></div>
+
+<div id="set"><div class="sheet">
+  <h2>사진 액자 설정</h2>
+  <h3>사진 넘기는 속도</h3>
+  <div class="opt" data-k="sec"><button data-v="8">8초</button><button data-v="15">15초</button><button data-v="30">30초</button><button data-v="60">1분</button></div>
+  <h3>밤에 화면 까맣게</h3>
+  <div class="opt" data-k="night"><button data-v="off">안 함</button><button data-v="23-6">밤 11시~아침 6시</button><button data-v="22-7">밤 10시~아침 7시</button></div>
+  <h3>사진 날짜</h3>
+  <div class="opt" data-k="date"><button data-v="on">보이기</button><button data-v="off">숨기기</button></div>
+  <h3>다른 휴대폰에 연결</h3>
+  <div class="opt"><button id="s-qr">연결 QR 보기</button></div>
+  <div id="qr"><div id="qr-in"></div><p>다른 휴대폰 카메라로 찍으면 이 액자가 열려요.<br>찍은 사람은 아이 사진을 볼 수 있으니 가족에게만 보여 주세요.</p></div>
+  <p id="info"></p>
+  <button id="s-close">닫기</button>
+</div></div>
+
+<script>
+/* 우리 아이 사진 액자
+ * - 이 파일에는 화면 틀만 있음. 사진은 각자의 Apps Script가 사진 전용 토큰이 맞을 때만 넘겨줌.
+ * - 연결: 주소 뒤 #url=웹앱주소&token=사진전용토큰  (예시 화면은 #demo=1)
+ * - 오래된 휴대폰과 태블릿에서도 돌아가도록 최신 문법 없이 작성함. */
+(function () {
+  'use strict';
+  var LIST_EVERY = 30 * 60 * 1000;     // 새 사진이 왔는지 30분마다 확인
+  var NEW_DAYS = 3;                    // 최근 3일 사진은 먼저, 더 자주
+  var KEEP = 600;                      // 한 번 본 사진을 기기에 저장해 둘 최대 수 (최신순). 같은 사진에 데이터를 두 번 쓰지 않음
+  var WAKE_MIN = 10;                   // 밤에 화면을 누르면 켜 두는 시간(분), 멈춤이 저절로 풀리는 시간(분)
+  var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+
+  function $(id) { return document.getElementById(id); }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem('frame_' + k); localStorage.setItem('frame_' + k, v); } catch (e) {} return null; }
+  function msg(t, s) { $('msg').innerHTML = t ? t + (s ? '<small>' + s + '</small>' : '') : ''; }
+
+  /* 카카오톡 안에서 열리면 홈 화면에 추가할 수 없어서 기기의 기본 브라우저로 넘김 */
+  if (/KAKAOTALK/i.test(navigator.userAgent)) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+
+  var URL_ = '', TOKEN = '', DEMO = false;
+  (function () {
+    var q = {};
+    location.hash.slice(1).split('&').forEach(function (p) {
+      var i = p.indexOf('='); if (i > 0) { try { q[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); } catch (e) {} }
+    });
+    DEMO = q.demo === '1';
+    if (q.url && q.token) { store('url', q.url); store('token', q.token); }
+    // 주소의 #연결 정보는 지우지 않음: 그대로 홈 화면에 추가하면 아이콘으로 열어도 연결이 유지됨
+    URL_ = store('url') || q.url || ''; TOKEN = store('token') || q.token || '';
+    if (!/^https:\/\/script\.google\.com\//.test(URL_)) URL_ = '';
+  })();
+  function opt(k) { return store(k) || { sec: '15', night: 'off', date: 'on' }[k]; }
+
+  /* ===== Apps Script 호출 (JSONP) ===== */
+  var jn = 0;
+  function api(params, ok, fail) {
+    var cb = '__f' + (++jn), sc = document.createElement('script'), done = false;
+    var timer = setTimeout(function () { end(); fail('timeout'); }, 40000);
+    function end() { done = true; clearTimeout(timer); window[cb] = function () {}; if (sc.parentNode) sc.parentNode.removeChild(sc); }
+    window[cb] = function (r) { if (done) return; end(); if (r && r.ok) ok(r); else fail(r && r.error || 'error'); };
+    sc.onerror = function () { if (!done) { end(); fail('network'); } };
+    var q = 'token=' + encodeURIComponent(TOKEN) + '&callback=' + cb + '&_=' + Date.now();
+    for (var k in params) q += '&' + k + '=' + encodeURIComponent(params[k]);
+    sc.src = URL_ + '?' + q;
+    document.body.appendChild(sc);
+  }
+
+  /* ===== 기기에 사진 저장 (인터넷이 끊겨도 계속 넘어가고, 같은 사진을 다시 받지 않음) ===== */
+  var db = null, have = {}, full = false;
+  function openDb(cb) {
+    var called = false; function fin() { if (!called) { called = true; cb(); } }
+    setTimeout(fin, 4000);
+    try {
+      var r = indexedDB.open('photo-frame', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('p'); };
+      r.onerror = fin;
+      r.onsuccess = function () {
+        db = r.result;
+        try {
+          var k = db.transaction('p').objectStore('p').getAllKeys();
+          k.onsuccess = function () { k.result.forEach(function (id) { have[id] = 1; }); fin(); };
+          k.onerror = fin;
+        } catch (e) { fin(); }
+      };
+    } catch (e) { fin(); }
+  }
+  function dbGet(id, cb) {
+    if (!db || !have[id]) return cb(null);
+    try { var r = db.transaction('p').objectStore('p').get(id); r.onsuccess = function () { cb(r.result || null); }; r.onerror = function () { cb(null); }; }
+    catch (e) { cb(null); }
+  }
+  function dbPut(id, v) {
+    if (!db || full) return;
+    try {
+      var t = db.transaction('p', 'readwrite'); t.objectStore('p').put(v, id);
+      t.oncomplete = function () { have[id] = 1; };
+      t.onabort = function () { full = true; };                       // 저장 공간이 차면 더 저장하지 않고 그때그때 받음
+    } catch (e) { full = true; }
+  }
+  function dbDel(ids) {
+    if (!db || !ids.length) return;
+    try { var s = db.transaction('p', 'readwrite').objectStore('p'); ids.forEach(function (id) { s['delete'](id); delete have[id]; }); full = false; } catch (e) {}
+  }
+
+  /* 사진 한 장 → { src, w, h, d } */
+  function toBuf(b64) { var s = atob(b64), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+  function fetchPhoto(p, cb) {
+    dbGet(p.id, function (v) {
+      if (v) return cb(v);
+      if (DEMO) return cb(demoPhoto(p));
+      api({ action: 'photo', id: p.id }, function (r) {
+        var o = { t: r.type || 'image/jpeg', b: toBuf(r.data) };
+        if (rank[p.id] < KEEP) dbPut(p.id, o);
+        cb(o);
+      }, function (e) { if (e === 'unauthorized') locked(); cb(null); });
+    });
+  }
+  function loadPhoto(p, cb) {
+    fetchPhoto(p, function (v) {
+      if (!v) return cb(null);
+      var blob = new Blob([v.b], { type: v.t }), src = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () { cb({ id: p.id, d: p.d, src: src, img: im, blob: blob, r: im.naturalWidth / Math.max(1, im.naturalHeight) }); };
+      im.onerror = function () { URL.revokeObjectURL(src); dbDel([p.id]); cb(null); };
+      im.src = src;
+    });
+  }
+
+  /* ===== 사진 목록과 순서 ===== */
+  var list = [], rank = {}, queue = [], lastOk = 0;
+  function dayNum(d) { var p = String(d || '').split('-'); return p.length < 3 ? 0 : Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
+  function today() { var n = new Date(); return Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / 864e5); }
+  function isNew(d) { return today() - dayNum(d) < NEW_DAYS; }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function fresh() {   // 최근 3일 사진. 방학처럼 새 사진이 없으면 가장 최근 날 사진
+    var f = list.filter(function (p) { return isNew(p.d); });
+    if (!f.length && list.length) f = list.filter(function (p) { return p.d === list[0].d; });
+    return f;
+  }
+  function refill() {   // 최근 사진 먼저 → 예전 사진 20장마다 최근 사진 5장씩 다시
+    var f = fresh(), isF = {}; f.forEach(function (p) { isF[p.id] = 1; });
+    var old = shuffle(list.filter(function (p) { return !isF[p.id]; })), again = [];
+    queue = f.slice();
+    while (old.length) {
+      queue = queue.concat(old.splice(0, 20));
+      if (old.length) { if (again.length < 5) again = again.concat(shuffle(f.slice())); queue = queue.concat(again.splice(0, 5)); }
+    }
+  }
+  function setList(l) {
+    var known = rank, first = !list.length, added = [];
+    list = l; rank = {};
+    list.forEach(function (p, i) { rank[p.id] = i; if (!first && known[p.id] === undefined) added.push(p); });
+    if (first) refill();
+    else {
+      queue = queue.filter(function (p) { return rank[p.id] !== undefined; });
+      if (added.length) { queue = added.concat(queue); ahead = null; }      // 새로 온 사진은 바로 다음에
+    }
+  }
+  function loadList() {
+    if (DEMO) { setList(demoList()); return start(); }
+    api({ action: 'photos' }, function (r) {
+      lastOk = Date.now();
+      var l = r.photos || [];
+      if (!l.length) { if (!list.length) msg('아직 사진이 없어요', '사진이 올라오면 저절로 나와요'); return; }
+      store('list', JSON.stringify(l));
+      setList(l);
+      dbDel(Object.keys(have).filter(function (id) { return rank[id] === undefined || rank[id] >= KEEP; }));   // 드라이브에서 지운 사진은 기기에서도 지움
+      start();
+    }, function (e) {
+      if (e === 'unauthorized') return locked();
+      if (!list.length) { msg('사진을 불러오지 못했어요', '와이파이를 확인해 주세요. 1분 뒤에 다시 해 볼게요'); setTimeout(loadList, 60000); }
+    });
+  }
+  function locked() {   // 토큰이 바뀌면 이 기기에 저장된 사진도 지움
+    list = []; queue = []; ahead = null; store('list', '');
+    dbDel(Object.keys(have));
+    $('la').className = $('lb').className = 'layer';
+    msg('연결이 바뀌었어요', '새 연결 링크로 다시 열어 주세요');
+  }
+
+  /* ===== 화면에 보여 주기 ===== */
+  var front = null, shown = [], at = -1, busy = false, ahead = null, timer = null, paused = false, pauseT = null, started = false;
+
+  function wide() { return window.innerWidth / Math.max(1, window.innerHeight); }
+  // 가로 화면에 세로 사진(또는 그 반대)이면 두 장을 나란히. 짝은 뒤에 올 몇 장 안에서 찾음
+  function mismatch(r) { var s = wide(); return (s > 1.2 && r < 0.9) || (s < 0.85 && r > 1.15); }
+  function make(cb) {
+    var tries = 0;
+    (function one() {
+      if (!list.length) return cb(null);
+      if (!queue.length) refill();
+      if (++tries > 6) return cb(null);
+      loadPhoto(queue.shift(), function (a) {
+        if (!a) return one();
+        if (!mismatch(a.r)) return cb([a]);
+        var i = 0;
+        (function pair() {
+          if (i >= 4 || i >= queue.length) return cb([a]);
+          var p = queue[i];
+          if (p.id === a.id) { i++; return pair(); }
+          loadPhoto(p, function (b) {
+            if (b && mismatch(b.r)) { queue = queue.filter(function (x) { return x !== p; }); return cb([a, b]); }
+            if (b) URL.revokeObjectURL(b.src);
+            i++; pair();
+          });
+        })();
+      });
+    })();
+  }
+  function label(d) {
+    var n = dayNum(d), p = String(d || '').split('-'); if (!n) return '';
+    var t = today() - n, day = (+p[1]) + '월 ' + (+p[2]) + '일 ' + DAYS[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] + '요일';
+    if (t === 0) return '오늘'; if (t === 1) return '어제';
+    return (+p[0] !== new Date().getFullYear() ? p[0] + '년 ' : '') + day;
+  }
+  function tiny(img) {   // 아주 작게 줄인 사진을 늘려서 배경으로 (오래된 기기에서도 가볍게)
+    try { var c = document.createElement('canvas'); c.width = c.height = 32; c.getContext('2d').drawImage(img, 0, 0, 32, 32); return c.toDataURL('image/jpeg', .8); } catch (e) { return ''; }
+  }
+  function draw(slide) {
+    var el = front === $('la') ? $('lb') : $('la'), n = slide.length, row = wide() > 1;
+    el.innerHTML = '';
+    slide.forEach(function (p, i) {
+      var c = document.createElement('div'), bg = document.createElement('div'), im = document.createElement('img');
+      c.className = 'cell'; bg.className = 'bg';
+      if (n === 2) { if (row) { c.style.left = i * 50 + '%'; c.style.right = (1 - i) * 50 + '%'; } else { c.style.top = i * 50 + '%'; c.style.bottom = (1 - i) * 50 + '%'; } }
+      bg.style.backgroundImage = 'url("' + tiny(p.img) + '")';
+      var box = n === 2 ? (row ? wide() / 2 : wide() * 2) : wide();
+      im.className = Math.abs(Math.log(p.r / box)) < 0.12 ? 'cover' : '';    // 비율이 거의 같을 때만 꽉 채움 (얼굴이 잘리지 않게)
+      im.alt = ''; im.src = p.src;
+      c.appendChild(bg); c.appendChild(im);
+      if (label(p.d) && !(n === 2 && i === 1 && slide[0].d === p.d)) {
+        var cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = label(p.d);
+        if (isNew(p.d)) { var b = document.createElement('i'); b.textContent = '새 사진'; cap.appendChild(b); }
+        c.appendChild(cap);
+      }
+      var sv = document.createElement('button'); sv.className = 'sv'; sv.textContent = '저장';
+      sv.onclick = function (e) { e.stopPropagation(); save(p); };
+      c.appendChild(sv);
+      el.appendChild(c);
+    });
+    el.className = 'layer on'; if (front) front.className = 'layer';
+    front = el; msg('');
+  }
+  function push(slide) {
+    shown.push(slide);
+    if (shown.length > 12) shown.shift().forEach(function (p) { URL.revokeObjectURL(p.src); });
+    at = shown.length - 1; draw(slide);
+  }
+  function quick(on) { $('stage').className = on ? 'quick' : ''; }
+  var want = false;
+  function next() {
+    if (busy) { want = !!$('stage').className; return; }   // 준비 중에 손으로 넘기면 준비되는 대로 넘김
+    if (at < shown.length - 1) { at++; draw(shown[at]); return arm(); }
+    busy = true;
+    function got(s) {
+      busy = false; ahead = null;
+      if (s) push(s); else if (!shown.length && list.length) msg('사진을 불러오지 못했어요', '잠시 뒤에 다시 해 볼게요');
+      arm();
+      if (s) setTimeout(prepare, 2500);
+    }
+    if (ahead) got(ahead); else make(got);
+  }
+  function prepare() {   // 다음 장을 미리 준비
+    if (busy || ahead || !list.length) return;
+    busy = true; make(function (s) { busy = false; ahead = s; if (want) { want = false; next(); } });
+  }
+  function prev() { if (at > 0) { at--; draw(shown[at]); } arm(); }
+  function arm() { clearTimeout(timer); timer = setTimeout(auto, +opt('sec') * 1000); }
+  function auto() { if (paused || document.hidden || asleep() || $('set').className || $('bar').className) return arm(); quick(false); next(); }
+  function start() { if (!started && list.length) { started = true; next(); } }
+
+  /* ===== 사진을 휴대폰에 저장 =====
+   * 아이폰은 공유 창의 '이미지 저장'으로 사진 앱에, 안드로이드는 바로 내려받아 갤러리에 들어감 */
+  var toastT = null;
+  function toast(t) { $('toast').firstChild.textContent = t; $('toast').className = 'on'; clearTimeout(toastT); toastT = setTimeout(function () { $('toast').className = ''; }, 3500); }
+  function save(p) {
+    var ext = /png/.test(p.blob.type) ? 'png' : /webp/.test(p.blob.type) ? 'webp' : 'jpg', name = '사진_' + p.d + '_' + p.id.slice(-5) + '.' + ext, f = null;
+    arm();
+    if (ios) {
+      try { f = new File([p.blob], name, { type: p.blob.type }); } catch (e) {}
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+        toast("'이미지 저장'을 누르세요");
+        navigator.share({ files: [f] }).then(arm, function (e) { if (e && e.name !== 'AbortError') toast('저장하지 못했어요. 다시 눌러 주세요'); });
+        return;
+      }
+    }
+    var a = document.createElement('a'); a.href = p.src; a.download = name; document.body.appendChild(a); a.click(); a.parentNode.removeChild(a);
+    toast('사진을 저장했어요. 갤러리에서 보실 수 있어요');
+  }
+
+  /* ===== 밤 ===== */
+  var wakeUntil = 0;
+  function asleep() {
+    var n = opt('night'); if (n === 'off' || Date.now() < wakeUntil) return false;
+    var a = n.split('-'), h = new Date().getHours(); return h >= +a[0] || h < +a[1];
+  }
+  function checkNight() { document.body.className = (asleep() ? 'night ' : '') + (opt('date') === 'off' ? 'nodate' : ''); }
+
+  /* ===== 버튼, 넘기기 ===== */
+  var barT = null;
+  function bar(on) { clearTimeout(barT); $('bar').className = on ? 'on' : ''; if (on) barT = setTimeout(function () { bar(false); }, 6000); }
+  function setPause(v) { paused = v; clearTimeout(pauseT); $('b-pause').textContent = v ? '계속' : '멈춤'; if (v) pauseT = setTimeout(function () { setPause(false); }, WAKE_MIN * 60000); }
+  function wake() { if (!asleep()) return false; wakeUntil = Date.now() + WAKE_MIN * 60000; checkNight(); return true; }
+  $('b-prev').onclick = function () { bar(true); quick(true); prev(); };
+  $('b-next').onclick = function () { bar(true); quick(true); next(); };
+  $('b-pause').onclick = function () { setPause(!paused); bar(true); };
+  $('b-set').onclick = function () { bar(false); openSet(); };
+  var fsEl = document.documentElement, fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+  var installed = navigator.standalone || (window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches));
+  if (!fsReq || installed) $('b-full').style.display = 'none';
+  $('b-full').onclick = function () { bar(false); var on = document.fullscreenElement || document.webkitFullscreenElement; if (on) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else fsReq.call(fsEl); };
+  var sx = null;
+  $('stage').addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
+  $('stage').addEventListener('touchend', function (e) {
+    var dx = sx === null ? 0 : e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 60) { swiped = Date.now(); quick(true); if (dx < 0) next(); else prev(); }
+  }, { passive: true });
+  var swiped = 0;
+  $('stage').addEventListener('click', function () { keepAwake(); if (Date.now() - swiped < 500) return; if (wake()) return; bar(!$('bar').className); }, false);
+  document.addEventListener('keydown', function (e) {   // 키보드, TV 리모컨
+    if ($('set').className) { if (e.key === 'Escape' || e.key === 'Backspace') closeSet(); return; }
+    if (wake()) return;
+    quick(true);
+    if (e.key === 'ArrowRight' || e.keyCode === 39) next();
+    else if (e.key === 'ArrowLeft' || e.keyCode === 37) prev();
+    else if (e.key === 'ArrowUp' || e.keyCode === 38) { bar(true); $('b-set').focus(); }
+    else if (e.key === ' ') { setPause(!paused); bar(true); e.preventDefault(); }
+  }, false);
+
+  /* ===== 홈 화면에 추가 안내 (아이콘으로 열면 안 나옴) ===== */
+  var ask = null;
+  function guide() {
+    if (installed || DEMO && !/add=1/.test(location.hash) || store('added') || !URL_ && !DEMO) return;
+    if (!ios && !/Android/.test(ua)) return;
+    $('a-how').textContent = ios ? '사파리의 공유 버튼(네모에 위쪽 화살표)을 누르고 "홈 화면에 추가"를 고르세요.'
+      : ask ? '아이콘을 누르면 사진이 화면 가득 나와요.'
+      : '브라우저 메뉴를 열고 "홈 화면에 추가"나 "앱 설치"를 고르세요.';
+    $('a-go').style.display = ask ? 'inline-block' : 'none';
+    $('add').className = 'on';
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ask = e; guide(); });
+  window.addEventListener('appinstalled', function () { store('added', '1'); $('add').className = ''; });
+  $('a-go').onclick = function () { if (!ask) return; ask.prompt(); ask = null; $('add').className = ''; };
+  $('a-no').onclick = function () { store('added', '1'); $('add').className = ''; };
+  setTimeout(guide, 4000);
+
+  /* ===== 설정 ===== */
+  function mark() {
+    var gs = document.querySelectorAll('.opt[data-k]');
+    for (var i = 0; i < gs.length; i++) { var bs = gs[i].getElementsByTagName('button'), v = opt(gs[i].getAttribute('data-k')); for (var j = 0; j < bs.length; j++) bs[j].className = bs[j].getAttribute('data-v') === v ? 'on' : ''; }
+  }
+  function openSet() {
+    mark(); $('qr').className = '';
+    var n = Object.keys(have).length, t = lastOk ? new Date(lastOk) : null;
+    $('info').textContent = '사진 ' + list.length + '장 · 이 휴대폰에 저장 ' + n + '장' + (t ? ' · 새 사진 확인 ' + t.getHours() + '시 ' + t.getMinutes() + '분' : '') + ' · 버전 ' + BUILD;
+    $('set').className = 'on';
+  }
+  function closeSet() { $('set').className = ''; arm(); }
+  $('s-close').onclick = closeSet;
+  $('set').addEventListener('click', function (e) {
+    if (e.target === $('set')) return closeSet();
+    var v = e.target.getAttribute('data-v'); if (!v) return;
+    store(e.target.parentNode.getAttribute('data-k'), v); mark(); checkNight();
+  }, false);
+  $('s-qr').onclick = function () {
+    if (!URL_ || !TOKEN) return;
+    function go() {
+      var q = window.qrcode(0, 'M');
+      q.addData(location.origin + location.pathname + '#url=' + encodeURIComponent(URL_) + '&token=' + encodeURIComponent(TOKEN)); q.make();
+      $('qr-in').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); $('qr').className = 'on';
+    }
+    if (window.qrcode) return go();
+    var s = document.createElement('script'); s.src = 'qrcode.js'; s.onload = go; document.body.appendChild(s);
+  };
+
+  /* ===== 새 버전 자동 반영 ===== */
+  var BUILD = (document.querySelector('meta[name=build]') || {}).content || '';
+  function checkUpdate() {
+    var x = new XMLHttpRequest();
+    x.open('GET', location.pathname + '?check=' + Date.now(), true);
+    x.onload = function () {
+      var m = /<meta name="build" content="([^"]+)"/.exec(x.responseText || '');
+      if (m && m[1] !== BUILD && location.search.indexOf('v=' + m[1]) < 0) location.replace(location.pathname + '?v=' + m[1] + location.hash);
+    };
+    x.send();
+  }
+
+  /* ===== 화면 켜 두기 (지원하는 기기만. 나머지는 기기 설정의 자동 잠금을 '안 함'으로) ===== */
+  var lock = null;
+  function keepAwake() {
+    if (lock || !('wakeLock' in navigator) || document.hidden) return;
+    try { navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }, function () {}); } catch (e) {}
+  }
+
+  /* 예시 화면용 그림 */
+  function demoList() { var a = []; for (var i = 0; i < 9; i++) { var d = new Date(Date.now() - i * 864e5); a.push({ id: 'demo' + i, d: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }); } return a; }
+  function demoPhoto(p) {
+    var n = +p.id.slice(4), c = document.createElement('canvas'), land = n % 3 === 0, g = c.getContext('2d');
+    c.width = land ? 1280 : 960; c.height = land ? 960 : 1280;
+    var pal = [['#ffd6a5', '#ff9a8b'], ['#a0e7e5', '#5aa9e6'], ['#cdeac0', '#7bc47f']][n % 3], gr = g.createLinearGradient(0, 0, 0, c.height);
+    gr.addColorStop(0, pal[0]); gr.addColorStop(1, pal[1]); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.font = '600 64px sans-serif'; g.textAlign = 'center'; g.fillText('예시 사진 ' + (n + 1), c.width / 2, c.height / 2);
+    return { t: 'image/jpeg', b: toBuf(c.toDataURL('image/jpeg', .85).split(',')[1]) };
+  }
+
+  /* ===== 시작 ===== */
+  checkNight(); setInterval(checkNight, 20000);
+  keepAwake();
+  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 60 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { keepAwake(); checkNight(); if (URL_ && Date.now() - lastOk > LIST_EVERY) loadList(); } }, false);
+  if (DEMO) loadList();
+  else if (!URL_ || !TOKEN) msg('아직 연결되지 않았어요', '받은 연결 링크나 QR로 열어 주세요');
+  else openDb(function () {
+    var saved = null; try { saved = JSON.parse(store('list') || 'null'); } catch (e) {}
+    if (saved && saved.length) { setList(saved); start(); }        // 저장된 사진부터 바로 시작
+    loadList(); setInterval(loadList, LIST_EVERY);
+  });
+})();
+</script>
+</body>
+</html>
