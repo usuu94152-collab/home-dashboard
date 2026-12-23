@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="20261223-3">
+<meta name="build" content="20261223-4">
 <title>우리 아이 사진 액자</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -207,11 +207,12 @@
   }
   function dbPut(id, v) {
     if (!db || full) return;
+    mem[id] = v;
     try {
       var t = db.transaction('p', 'readwrite'); t.objectStore('p').put(v, id);
-      t.oncomplete = function () { have[id] = 1; };
-      t.onabort = function () { full = true; };                       // 저장 공간이 차면 더 저장하지 않고 그때그때 받음
-    } catch (e) { full = true; }
+      t.oncomplete = function () { have[id] = 1; delete mem[id]; };
+      t.onabort = function () { full = true; delete mem[id]; };                       // 저장 공간이 차면 더 저장하지 않고 그때그때 받음
+    } catch (e) { full = true; delete mem[id]; }
   }
   function dbDel(ids) {
     if (!db || !ids.length) return;
@@ -220,15 +221,28 @@
 
   /* 사진 한 장 → { src, w, h, d } */
   function toBuf(b64) { var s = atob(b64), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+  var fly = {}, mem = {};              // 받는 중인 사진, 기기에 저장되는 중인 사진
   function fetchPhoto(p, cb) {
+    if (mem[p.id]) return cb(mem[p.id]);
+    if (fly[p.id]) { fly[p.id].push(cb); return; }
+    fly[p.id] = [cb];
+    function fin(v) { var c = fly[p.id]; delete fly[p.id]; c.forEach(function (f) { f(v); }); }
     dbGet(p.id, function (v) {
-      if (v) return cb(v);
-      if (DEMO) return cb(demoPhoto(p));
+      if (v) return fin(v);
+      if (DEMO) return fin(demoPhoto(p));
       api({ action: 'photo', id: p.id }, function (r) {
         var o = { t: r.type || 'image/jpeg', b: toBuf(r.data) };
         if (rank[p.id] < KEEP) dbPut(p.id, o);
-        cb(o);
-      }, function (e) { if (e === 'unauthorized') locked(); cb(null); });
+        fin(o);
+      }, function (e) { if (e === 'unauthorized') locked(); fin(null); });
+    });
+  }
+  function warm() {   // 손으로 빨리 넘겨도 바로 나오게 다음 5장을 두 장씩 미리 받아 둠
+    if (!db || full || DEMO) return;
+    var n = Object.keys(fly).length;
+    queue.slice(0, 5).forEach(function (p) {
+      if (n >= 2 || have[p.id] || mem[p.id] || fly[p.id] || p.bad || !(rank[p.id] < KEEP)) return;
+      n++; fetchPhoto(p, function (v) { if (!v) p.bad = 1; setTimeout(warm, 0); });
     });
   }
   function loadPhoto(p, cb) {
@@ -363,15 +377,16 @@
   }
   function quick(on) { $('stage').className = on ? 'quick' : ''; }
   var want = false;
+  function slow() { setTimeout(function () { if (busy) toast('사진을 가져오고 있어요'); }, 700); }
   function next() {
-    if (busy) { want = !!$('stage').className; return; }   // 준비 중에 손으로 넘기면 준비되는 대로 넘김
+    if (busy) { want = !!$('stage').className; if (want) slow(); return; }   // 준비 중에 손으로 넘기면 준비되는 대로 넘김
     if (at < shown.length - 1) { at++; draw(shown[at]); return arm(); }
-    busy = true;
+    busy = true; if ($('stage').className) slow();
     function got(s) {
       busy = false; ahead = null;
       if (s) push(s); else if (!shown.length && list.length) msg('사진을 불러오지 못했어요', '잠시 뒤에 다시 해 볼게요');
       arm();
-      if (s) setTimeout(prepare, 2500);
+      if (s) setTimeout(function () { prepare(); warm(); }, 300);
     }
     if (ahead) got(ahead); else make(got);
   }
