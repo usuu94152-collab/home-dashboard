@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="20261224-2">
+<meta name="build" content="20261224-3">
 <title>우리 아이들 사진 액자</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -295,10 +295,12 @@
   }
   function setAll(l, g) {
     all = l; pos = {}; all.forEach(function (p, i) { pos[p.id] = i; });
-    groups = g || [];
+    g = g || [];
+    var changed = started && g.join('|') !== groups.join('|');            // 버튼 구성이 바뀌면 지금 보이는 사진이 다른 쪽 것일 수 있어 새로 시작
+    groups = g;
     if (!(who < groups.length)) who = 0;
     drawWho();
-    setList(mine());
+    if (changed) restart(); else setList(mine());
   }
   function mine() { return groups.length > 1 ? all.filter(function (p) { return p.g === who; }) : all; }
   function drawWho() {
@@ -313,7 +315,11 @@
   function pick(i) {   // 다른 쪽을 고르면 처음부터 새로 시작
     if (i === who) return;
     who = i; store('who', String(i)); drawWho();
-    gen++; clearTimeout(timer); bar(false); setPause(false); quick(true);
+    bar(false); setPause(false);
+    restart();
+  }
+  function restart() {
+    gen++; clearTimeout(timer); quick(true);
     shown.concat(ahead ? [ahead] : []).forEach(function (s) { s.forEach(function (p) { if (at < 0 || shown[at].indexOf(p) < 0) URL.revokeObjectURL(p.src); }); });
     shown = []; at = -1; ahead = null; busy = false; want = false; started = false; list = []; rank = {}; queue = [];
     setList(mine());
