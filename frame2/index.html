@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="20261224-1">
+<meta name="build" content="20261224-2">
 <title>우리 아이들 사진 액자</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -57,12 +57,20 @@
   #bar button { min-width: 92px; height: 66px; padding: 0 20px; border-radius: 36px; font-size: 21px; font-weight: 600; }
   #bar button:active, #bar button:focus { background: rgba(255,255,255,.18); outline: none; }
 
+  /* 화면 위에서 누구 사진을 볼지 고르기 */
+  #who { position: fixed; left: 0; right: 0; top: 14px; top: calc(12px + env(safe-area-inset-top, 0px)); text-align: center; pointer-events: none; z-index: 3; display: none; }
+  #who.on { display: block; }
+  #who div { display: inline-block; padding: 5px; border-radius: 36px; background: rgba(20,20,22,.62); pointer-events: auto; white-space: nowrap; }
+  #who button { min-width: 104px; height: 50px; padding: 0 20px; border-radius: 28px; font-size: 21px; font-weight: 700; color: rgba(255,255,255,.86); }
+  #who button.on { background: #fff; color: #1d1d1f; }
+  #who button:focus { outline: none; }
+
   /* 밤에는 까맣게 */
   #night { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 3s; z-index: 4; }
   body.night #night { opacity: 1; }
 
   /* 홈 화면에 추가 안내 */
-  #add { position: fixed; left: 12px; right: 12px; top: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 6; display: none;
+  #add { position: fixed; left: 12px; right: 12px; top: 84px; top: calc(82px + env(safe-area-inset-top, 0px)); z-index: 6; display: none;
     max-width: 520px; margin: 0 auto; padding: 18px 20px; border-radius: 22px; background: rgba(245,245,247,.96); color: #1d1d1f; font-size: 18px; line-height: 1.5; }
   #add.on { display: block; }
   #add b { display: block; font-size: 20px; margin-bottom: 4px; }
@@ -86,6 +94,10 @@
   #s-close { display: block; width: 100%; height: 58px; margin-top: 20px; border-radius: 16px; background: #1d1d1f; color: #fff; font-size: 19px; font-weight: 700; }
 
   @media (max-height: 500px) {   /* 휴대폰을 가로로 */
+    #who { top: 8px; }
+    #who div { padding: 4px; }
+    #who button { min-width: 84px; height: 40px; padding: 0 16px; font-size: 17px; }
+    #add { top: 62px; }
     .cap { left: 14px; bottom: 12px; font-size: 16px; padding: 7px 12px; }
     .cap i { display: none; }
     .sv { right: 14px; bottom: 10px; height: 42px; padding: 0 16px; font-size: 16px; }
@@ -109,6 +121,7 @@
 </div>
 <div id="msg">사진을 불러오고 있어요</div>
 <div id="toast"><span></span></div>
+<div id="who"><div></div></div>
 <div id="night"></div>
 <div id="bar"><div>
   <button id="b-prev">이전</button><button id="b-pause">멈춤</button><button id="b-next">다음</button><button id="b-full">전체 화면</button><button id="b-set">설정</button>
@@ -234,7 +247,7 @@
       if (DEMO) return fin(demoPhoto(p));
       api({ action: 'photo', id: p.id }, function (r) {
         var o = { t: r.type || 'image/jpeg', b: toBuf(r.data) };
-        if (rank[p.id] < KEEP) dbPut(p.id, o);
+        if (pos[p.id] < KEEP) dbPut(p.id, o);
         fin(o);
       }, function (e) { if (e === 'unauthorized') locked(); fin(null); });
     });
@@ -243,7 +256,7 @@
     if (!db || full || DEMO) return;
     var n = Object.keys(fly).length;
     queue.slice(0, 5).forEach(function (p) {
-      if (n >= 2 || have[p.id] || mem[p.id] || fly[p.id] || p.bad || !(rank[p.id] < KEEP)) return;
+      if (n >= 2 || have[p.id] || mem[p.id] || fly[p.id] || p.bad || !(pos[p.id] < KEEP)) return;
       n++; fetchPhoto(p, function (v) { if (!v) p.bad = 1; setTimeout(warm, 0); });
     });
   }
@@ -258,6 +271,9 @@
   }
 
   /* ===== 사진 목록과 순서 ===== */
+  /* all: 받은 사진 전부, list: 지금 고른 쪽의 사진. 사진의 g가 groups의 몇 번째인지 뜻함.
+   * 버튼 이름과 개수는 Apps Script의 FRAME2_GROUPS가 정함 (여기에는 이름을 적지 않음) */
+  var all = [], pos = {}, groups = [], who = +(store('who') || 0), gen = 0;
   var list = [], rank = {}, queue = [], lastOk = 0;
   function dayNum(d) { var p = String(d || '').split('-'); return p.length < 3 ? 0 : Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
   function today() { var n = new Date(); return Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / 864e5); }
@@ -277,6 +293,33 @@
       if (old.length) { if (again.length < 5) again = again.concat(shuffle(f.slice())); queue = queue.concat(again.splice(0, 5)); }
     }
   }
+  function setAll(l, g) {
+    all = l; pos = {}; all.forEach(function (p, i) { pos[p.id] = i; });
+    groups = g || [];
+    if (!(who < groups.length)) who = 0;
+    drawWho();
+    setList(mine());
+  }
+  function mine() { return groups.length > 1 ? all.filter(function (p) { return p.g === who; }) : all; }
+  function drawWho() {
+    var box = $('who').firstChild; box.innerHTML = '';
+    if (groups.length > 1) groups.forEach(function (name, i) {
+      var b = document.createElement('button'); b.textContent = name; b.className = i === who ? 'on' : '';
+      b.onclick = function () { if (!wake()) pick(i); };
+      box.appendChild(b);
+    });
+    $('who').className = groups.length > 1 ? 'on' : '';
+  }
+  function pick(i) {   // 다른 쪽을 고르면 처음부터 새로 시작
+    if (i === who) return;
+    who = i; store('who', String(i)); drawWho();
+    gen++; clearTimeout(timer); bar(false); setPause(false); quick(true);
+    shown.concat(ahead ? [ahead] : []).forEach(function (s) { s.forEach(function (p) { if (at < 0 || shown[at].indexOf(p) < 0) URL.revokeObjectURL(p.src); }); });
+    shown = []; at = -1; ahead = null; busy = false; want = false; started = false; list = []; rank = {}; queue = [];
+    setList(mine());
+    if (list.length) start(); else nothing();
+  }
+  function nothing() { $('la').className = $('lb').className = 'layer'; msg('아직 사진이 없어요', '사진이 올라오면 저절로 나와요'); }
   function setList(l) {
     var known = rank, first = !list.length, added = [];
     list = l; rank = {};
@@ -289,22 +332,22 @@
     }
   }
   function loadList() {
-    if (DEMO) { setList(demoList()); return start(); }
+    if (DEMO) { setAll(demoList(), ['첫째', '둘째']); return start(); }
     api({ action: 'photos' }, function (r) {
       lastOk = Date.now();
       var l = r.photos || [];
-      if (!l.length) { if (!list.length) msg('아직 사진이 없어요', '사진이 올라오면 저절로 나와요'); return; }
-      store('list', JSON.stringify(l));
-      setList(l);
-      dbDel(Object.keys(have).filter(function (id) { return rank[id] === undefined || rank[id] >= KEEP; }));   // 드라이브에서 지운 사진은 기기에서도 지움
-      start();
+      if (!l.length) { if (!list.length) nothing(); return; }
+      store('list', JSON.stringify({ p: l, g: r.groups || [] }));
+      setAll(l, r.groups);
+      dbDel(Object.keys(have).filter(function (id) { return pos[id] === undefined || pos[id] >= KEEP; }));   // 드라이브에서 지운 사진은 기기에서도 지움
+      if (list.length) start(); else nothing();
     }, function (e) {
       if (e === 'unauthorized') return locked();
       if (!list.length) { msg('사진을 불러오지 못했어요', '와이파이를 확인해 주세요. 1분 뒤에 다시 해 볼게요'); setTimeout(loadList, 60000); }
     });
   }
   function locked() {   // 토큰이 바뀌면 이 기기에 저장된 사진도 지움
-    list = []; queue = []; ahead = null; store('list', '');
+    gen++; all = []; list = []; queue = []; ahead = null; busy = false; groups = []; drawWho(); store('list', '');
     dbDel(Object.keys(have));
     $('la').className = $('lb').className = 'layer';
     msg('연결이 바뀌었어요', '새 연결 링크로 다시 열어 주세요');
@@ -317,8 +360,9 @@
   // 가로 화면에 세로 사진(또는 그 반대)이면 두 장을 나란히. 짝은 뒤에 올 몇 장 안에서 찾음
   function mismatch(r) { var s = wide(); return (s > 1.2 && r < 0.9) || (s < 0.85 && r > 1.15); }
   function make(cb) {
-    var tries = 0;
+    var tries = 0, g = gen;
     (function one() {
+      if (g !== gen) return cb(null);
       if (!list.length) return cb(null);
       if (!queue.length) refill();
       if (++tries > 6) return cb(null);
@@ -327,10 +371,11 @@
         if (!mismatch(a.r)) return cb([a]);
         var i = 0;
         (function pair() {
-          if (i >= 4 || i >= queue.length) return cb([a]);
+          if (g !== gen || i >= 4 || i >= queue.length) return cb([a]);
           var p = queue[i];
           if (p.id === a.id) { i++; return pair(); }
           loadPhoto(p, function (b) {
+            if (g !== gen) { if (b) URL.revokeObjectURL(b.src); return cb([a]); }
             if (b && mismatch(b.r)) { queue = queue.filter(function (x) { return x !== p; }); return cb([a, b]); }
             if (b) URL.revokeObjectURL(b.src);
             i++; pair();
@@ -385,7 +430,9 @@
     if (busy) { want = !!$('stage').className; if (want) slow(); return; }   // 준비 중에 손으로 넘기면 준비되는 대로 넘김
     if (at < shown.length - 1) { at++; draw(shown[at]); return arm(); }
     busy = true; if ($('stage').className) slow();
+    var g = gen;
     function got(s) {
+      if (g !== gen) return drop(s);
       busy = false; ahead = null;
       if (s) push(s); else if (!shown.length && list.length) msg('사진을 불러오지 못했어요', '잠시 뒤에 다시 해 볼게요');
       arm();
@@ -393,9 +440,10 @@
     }
     if (ahead) got(ahead); else make(got);
   }
+  function drop(s) { (s || []).forEach(function (p) { URL.revokeObjectURL(p.src); }); }
   function prepare() {   // 다음 장을 미리 준비
     if (busy || ahead || !list.length) return;
-    busy = true; make(function (s) { busy = false; ahead = s; if (want) { want = false; next(); } });
+    var g = gen; busy = true; make(function (s) { if (g !== gen) return drop(s); busy = false; ahead = s; if (want) { want = false; next(); } });
   }
   function prev() { if (at > 0) { at--; draw(shown[at]); } arm(); }
   function arm() { clearTimeout(timer); timer = setTimeout(auto, +opt('sec') * 1000); }
@@ -526,7 +574,7 @@
   }
 
   /* 예시 화면용 그림 */
-  function demoList() { var a = []; for (var i = 0; i < 9; i++) { var d = new Date(Date.now() - i * 864e5); a.push({ id: 'demo' + i, d: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }); } return a; }
+  function demoList() { var a = []; for (var i = 0; i < 9; i++) { var d = new Date(Date.now() - i * 864e5); a.push({ id: 'demo' + i, g: i % 3 ? 0 : 1, d: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }); } return a; }
   function demoPhoto(p) {
     var n = +p.id.slice(4), c = document.createElement('canvas'), land = n % 3 === 0, g = c.getContext('2d');
     c.width = land ? 1280 : 960; c.height = land ? 960 : 1280;
@@ -545,7 +593,7 @@
   else if (!URL_ || !TOKEN) msg('아직 연결되지 않았어요', '받은 연결 링크나 QR로 열어 주세요');
   else openDb(function () {
     var saved = null; try { saved = JSON.parse(store('list') || 'null'); } catch (e) {}
-    if (saved && saved.length) { setList(saved); start(); }        // 저장된 사진부터 바로 시작
+    if (saved && saved.p && saved.p.length) { setAll(saved.p, saved.g); start(); }        // 저장된 사진부터 바로 시작
     loadList(); setInterval(loadList, LIST_EVERY);
   });
 })();
